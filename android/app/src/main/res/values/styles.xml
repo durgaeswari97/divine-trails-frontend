@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Base application theme. -->
+    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        <!-- Customize your theme here. -->
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+    </style>
+
+    <!-- Cold-start native launch background. Back to @drawable/splash —
+         but this time resources/splash.png is the temple BACKGROUND
+         photo (same one the JS AnimatedSplash's Ken Burns effect
+         uses), not the logo icon. After running
+         `npx capacitor-assets generate` with that new splash.png in
+         place, this drawable is regenerated to match, so the native
+         cold-start frame blends straight into the JS splash instead
+         of showing a mismatched icon-on-white or a plain color. -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+    </style>
+</resources>

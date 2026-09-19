@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Divine Trails</string>
+    <string name="title_activity_main">Divine Trails</string>
+    <string name="package_name">com.divinetrails.temples</string>
+    <string name="custom_url_scheme">com.divinetrails.temples</string>
+</resources>

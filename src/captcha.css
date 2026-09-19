@@ -1,0 +1,30 @@
+/* Admin login — custom text CAPTCHA */
+.admin-captcha-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.admin-captcha-canvas {
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #eeeeee;
+}
+
+.admin-captcha-refresh {
+  background: none;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-captcha-refresh:hover {
+  background: #f2f2f2;
+}
