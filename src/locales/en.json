@@ -409,8 +409,8 @@
     "send": "Send",
     "foundIntro": "Here's what I found near {{temple}} for {{category}}:",
     "noPlacesFound": "Sorry, I don't have {{category}} information for {{temple}} yet.",
-    "askCategory": "Sure — for {{temple}}, are you looking for a hospital, restaurant, accommodation, ATM, petrol bunk, police station, bus stand, railway station, airport, or pooja shop?",
+    "askCategory": "Sorry, I don't have that information here. I can only help you find nearby hospital, restaurant, accommodation, ATM, petrol bunk, police station, bus stand, railway station, airport, or pooja shop information for a temple — would you like any of these for {{temple}}?",
     "askTemple": "Which temple are you asking about, for {{category}}?",
-    "fallbackHelp": "I can help you find the nearest hospital, restaurant, accommodation, ATM, petrol bunk, police station, bus stand, railway station, airport, or pooja shop for any temple. Try asking, for example, “nearest hospital to Marudamalai temple”."
+    "fallbackHelp": "Sorry, I don't have that information — I can only help you find the nearest hospital, restaurant, accommodation, ATM, petrol bunk, police station, bus stand, railway station, airport, or pooja shop for any temple. Try asking, for example, “nearest hospital to Marudamalai temple”."
   }
 }

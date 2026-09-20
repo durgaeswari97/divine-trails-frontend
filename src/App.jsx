@@ -102,14 +102,14 @@ const FACILITY_CATEGORY_ICONS = {
 const CHATBOT_CATEGORY_KEYWORDS = {
   hospital: ["hospital", "medical", "doctor", "clinic", "மருத்துவமனை", "अस्पताल"],
   policeStation: ["police", "காவல்", "पुलिस"],
-  restaurant: ["food", "eat", "restaurant", "dine", "சாப்பாடு", "உணவகம்", "खाना", "भोजन"],
-  accommodation: ["stay", "accommodation", "lodge", "room", "hotel", "தங்குமிடம்", "விடுதி", "ठहरने", "होटल"],
-  nearestAirport: ["airport", "flight", "விமான", "एयरपोर्ट"],
+  restaurant: ["food", "eat", "restaurant", "dine", "சாப்பாடு", "உணவகம்", "खाना", "भोजन", "रेस्तरां", "रेस्टोरेंट"],
+  accommodation: ["stay", "accommodation", "lodge", "room", "hotel", "தங்குமிடம்", "விடுதி", "ठहरने", "होटल", "आवास"],
+  nearestAirport: ["airport", "flight", "விமான", "एयरपोर्ट", "हवाई अड्डा"],
   nearestRailwayStation: ["railway", "train", "ரயில்", "रेलवे", "ट्रेन"],
-  nearestBusStand: ["bus stand", "bus", "பேருந்து", "बस"],
-  atmBank: ["atm", "bank", "cash", "வங்கி", "बैंक"],
+  nearestBusStand: ["bus stand", "bus", "பேருந்து", "बस", "बस स्टैंड"],
+  atmBank: ["atm", "bank", "cash", "வங்கி", "ஏடிஎம்", "बैंक", "एटीएम"],
   petrolBunk: ["petrol", "fuel", "bunk", "gas station", "பெட்ரோல்", "पेट्रोल"],
-  poojaShop: ["pooja shop", "pooja item", "flowers", "camphor", "பூஜை பொருட்கள்"],
+  poojaShop: ["pooja shop", "pooja item", "flowers", "camphor", "பூஜை பொருட்கள்", "पूजा सामग्री", "पूजा"],
 };
 
 // Plain Levenshtein edit distance — used to tolerate small spelling
@@ -133,26 +133,46 @@ function levenshteinDistance(a, b) {
   return dp[m][n];
 }
 
-// True if `needle` appears in `haystack` exactly, OR closely enough
-// (within ~30% edit distance, minimum 1 character of slack) in some
-// same-length-ish window of it — tolerates minor spelling/transliteration
-// differences without needing any external library or API.
-function fuzzyContains(haystack, needle) {
+// Returns how closely `needle` matches somewhere in `haystack`: 0 for
+// an exact match, a positive edit-distance for a fuzzy one, or
+// Infinity if it doesn't match at all (see fuzzyContains below for
+// the matching rules). Lower is better; this lets a caller compare
+// several candidates and pick the closest one instead of just the
+// first one that clears the threshold.
+function fuzzyMatchScore(haystack, needle) {
   const h = haystack.toLowerCase();
   const n = needle.toLowerCase();
-  if (!n) return false;
-  if (h.includes(n)) return true;
+  if (!n) return Infinity;
+  if (h.includes(n)) return 0;
+
+  // Very short needles (e.g. "atm", "बस") have too few characters for
+  // edit-distance tolerance to mean anything — almost any short,
+  // unrelated substring of ordinary text sits within 1 edit of them
+  // (e.g. "बस" matched inside "के पास" here). Require an exact match
+  // for these instead of a fuzzy one; only longer words get the
+  // fuzzy fallback below.
+  if (n.length < 4) return Infinity;
 
   const maxDistance = Math.max(1, Math.floor(n.length * 0.3));
+  let best = Infinity;
   for (let start = 0; start < h.length; start++) {
     for (let lenDelta = -2; lenDelta <= 2; lenDelta++) {
       const winLen = n.length + lenDelta;
       if (winLen <= 0 || start + winLen > h.length) continue;
       const window = h.slice(start, start + winLen);
-      if (levenshteinDistance(window, n) <= maxDistance) return true;
+      const d = levenshteinDistance(window, n);
+      if (d <= maxDistance && d < best) best = d;
     }
   }
-  return false;
+  return best;
+}
+
+// True if `needle` appears in `haystack` exactly, OR closely enough
+// (within ~30% edit distance, minimum 1 character of slack) in some
+// same-length-ish window of it — tolerates minor spelling/transliteration
+// differences without needing any external library or API.
+function fuzzyContains(haystack, needle) {
+  return fuzzyMatchScore(haystack, needle) !== Infinity;
 }
 
 // Every temple's stored name follows "<Place> [Deity] கோவில்/Temple/
@@ -169,8 +189,19 @@ function firstWord(str) {
   return str.trim().split(/\s+/)[0];
 }
 
+// Many temple names here deliberately share a common deity suffix
+// ("Koniamman", "Masaniamman", "VanaBadra Kaliamman" all end in
+// "amman"), so one temple's name can accidentally fuzzy-match
+// another's. Picking the FIRST temple whose name clears the fuzzy
+// threshold (the old .find() approach) meant an earlier, worse,
+// merely-approximate match could win over an exact match for the
+// right temple sitting later in the list. Instead, score every
+// temple and keep the one with the closest match overall — an exact
+// match (score 0) always beats any fuzzy one.
 function matchTempleFromText(text) {
-  return temples.find((temple) => {
+  let best = null;
+  let bestScore = Infinity;
+  for (const temple of temples) {
     const coreEn = shortTempleName(temple.name);
     const coreTa = shortTempleName(temple.name_ta);
     const coreHi = shortTempleName(temple.name_hi);
@@ -185,8 +216,13 @@ function matchTempleFromText(text) {
       firstWord(coreTa),
       firstWord(coreHi),
     ].filter(Boolean);
-    return candidates.some((name) => fuzzyContains(text, name));
-  });
+    const score = Math.min(...candidates.map((name) => fuzzyMatchScore(text, name)));
+    if (score < bestScore) {
+      bestScore = score;
+      best = temple;
+    }
+  }
+  return best;
 }
 
 function matchCategoryFromText(text) {
@@ -216,9 +252,22 @@ function templeDativeForm(name, lang) {
   return `${name}க்கு`; // fallback, matches the old (imperfect) behaviour
 }
 
+// Detects which script the user actually typed the question in, so
+// the reply can match the QUESTION's language rather than blindly
+// following the site's global language toggle. Without this, a
+// visitor browsing the Hindi version of the site who types an
+// English question still gets a Hindi reply, because t/i18n.language
+// reflect the site-wide setting, not the message just typed.
+function detectQueryLanguage(text) {
+  if (/[\u0900-\u097F]/.test(text)) return "hi"; // Devanagari
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta"; // Tamil script
+  return "en";
+}
+
 // Builds the bot's reply as plain text. t/lang are passed in so the
-// static parts of the reply (labels, prompts) follow the site's current
-// language, same as every other module.
+// static parts of the reply (labels, prompts) follow the language the
+// question was asked in (see detectQueryLanguage), same as every
+// other module.
 function buildChatbotReply(text, t, lang) {
   const temple = matchTempleFromText(text);
   const category = matchCategoryFromText(text);
@@ -4407,7 +4456,9 @@ function TempleChatbot() {
     const text = input.trim();
     if (!text) return;
 
-    const reply = buildChatbotReply(text, t, i18n.language);
+    const queryLang = detectQueryLanguage(text);
+    const queryT = i18n.getFixedT(queryLang);
+    const reply = buildChatbotReply(text, queryT, queryLang);
     setMessages((prev) => [
       ...prev,
       { sender: "user", text },
