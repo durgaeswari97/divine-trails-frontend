@@ -3493,7 +3493,10 @@ html[lang="ta"] .comparison-row > div:first-child {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
-  z-index: 1100;
+  /* Must beat .navbar-overlay / .festival-banner-overlay (z-index: 2000
+     !important) and .chatbot-fab / .chatbot-panel (2100), or those fixed
+     elements paint over this modal instead of behind it. */
+  z-index: 2200 !important;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3515,7 +3518,17 @@ html[lang="ta"] .comparison-row > div:first-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  /* Sticks to the top of .sos-modal's own scroll area (overflow-y: auto)
+     so "Emergency Help" + close button stay visible while the national/
+     local contact cards scroll underneath. The negative margin cancels
+     out .sos-modal's 22px padding so the header sits flush at the very
+     top instead of leaving a 22px gap above it when scrolled. */
+  position: sticky;
+  top: -22px;
+  z-index: 2;
+  background: white;
+  margin: -22px -22px 16px -22px;
+  padding: 22px 22px 12px 22px;
 }
  
 .sos-modal-header h2 {
