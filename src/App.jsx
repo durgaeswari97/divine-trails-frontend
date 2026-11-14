@@ -35,6 +35,8 @@ import {
   SERVER_ORIGIN,
 } from "./api.js";
 import { Geolocation } from '@capacitor/geolocation';
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 // =========================
 // ADMIN SESSION HELPERS
 // Single source of truth for what's stored in localStorage after login:
@@ -928,6 +930,62 @@ async function fetchRoadTravelMinutes(lat1, lng1, lat2, lng2, fallbackDistanceKm
     return Math.max(1, Math.round(durationSeconds / 60));
   } catch {
     return estimateTravelMinutes(fallbackDistanceKm);
+  }
+}
+
+// Turns a typed place name (anywhere in the world) into {lat, lng} using
+// OpenStreetMap's free Nominatim service. Used by the Planner's optional
+// "Starting point" box. Returns null if nothing was found.
+async function geocodePlace(placeName, lang) {
+  // Allow pasting coordinates straight from Google Maps, e.g. "9.4749669, 77.8099295"
+  const coord = placeName.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+  if (coord) {
+    const lat = parseFloat(coord[1]);
+    const lng = parseFloat(coord[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  // Long street addresses often fail as one string, so retry with the
+  // leading part (door no./street) dropped each time.
+  const parts = placeName.split(",").map((x) => x.trim()).filter(Boolean);
+  for (let i = 0; i < Math.min(parts.length, 3); i++) {
+    const found = await geocodeOnce(parts.slice(i).join(", "), lang);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Turns live {lat, lng} into a readable place name (OpenStreetMap, free).
+async function reversePlace(lat, lng, lang) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=14&accept-language=${encodeURIComponent(
+      lang || "en"
+    )}&lat=${lat}&lon=${lng}`;
+    const res = await fetch(url);
+    if (!res.ok) return "";
+    const data = await res.json();
+    const a = data.address || {};
+    return (
+      [a.suburb || a.village || a.neighbourhood, a.city || a.town || a.county, a.state]
+        .filter(Boolean)
+        .join(", ") || data.display_name || ""
+    );
+  } catch {
+    return "";
+  }
+}
+
+async function geocodeOnce(placeName, lang) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=${encodeURIComponent(
+      lang || "en"
+    )}&q=${encodeURIComponent(placeName)}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data) || !data.length) return null;
+    return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+  } catch {
+    return null;
   }
 }
 
@@ -2004,6 +2062,85 @@ function FacilityDetailModal({ label, field, onClose }) {
 // lat, lng and avgVisitDuration exactly as before.)
 // =========================
 
+// Shows the user's start point on an OpenStreetMap map (free, no API key).
+// The pin can be dragged (or the map tapped) to set the exact spot.
+function LocationMap({ location, accuracy, onPick }) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
+  const circleRef = useRef(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+
+  useEffect(() => {
+    const map = L.map(containerRef.current).setView([10.9, 78.0], 7);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "© OpenStreetMap contributors",
+    }).addTo(map);
+    map.on("click", (e) => onPickRef.current(e.latlng.lat, e.latlng.lng));
+    mapRef.current = map;
+    setTimeout(() => map.invalidateSize(), 250);
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+      circleRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !location) return;
+    const latlng = [location.lat, location.lng];
+
+    if (!markerRef.current) {
+      const icon = L.divIcon({
+        html: '<div style="font-size:30px;line-height:30px">📍</div>',
+        className: "",
+        iconSize: [30, 30],
+        iconAnchor: [15, 30],
+      });
+      markerRef.current = L.marker(latlng, { draggable: true, icon }).addTo(map);
+      markerRef.current.on("dragend", () => {
+        const pos = markerRef.current.getLatLng();
+        onPickRef.current(pos.lat, pos.lng);
+      });
+      map.setView(latlng, accuracy > 5000 ? 11 : 15);
+    } else {
+      markerRef.current.setLatLng(latlng);
+      map.setView(latlng, map.getZoom());
+    }
+
+    if (circleRef.current) {
+      circleRef.current.remove();
+      circleRef.current = null;
+    }
+    if (accuracy > 0) {
+      circleRef.current = L.circle(latlng, {
+        radius: accuracy,
+        weight: 1,
+        color: "#8a3a14",
+        fillOpacity: 0.1,
+      }).addTo(map);
+    }
+  }, [location, accuracy]);
+
+  // isolation keeps the map's internal z-indexes below the sticky header
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        height: "300px",
+        width: "100%",
+        borderRadius: "12px",
+        isolation: "isolate",
+        margin: "12px 0",
+      }}
+    />
+  );
+}
+
 function Planner() {
   const { t, i18n } = useTranslation();
   const [selectedIds, setSelectedIds] = useState([]);
@@ -2011,6 +2148,132 @@ function Planner() {
   const [itinerary, setItinerary] = useState(null);
   const [locationStatus, setLocationStatus] = useState("idle"); // idle | loading | denied | unavailable
   const [itineraryLoading, setItineraryLoading] = useState(false);
+  // "best" = shortest total trip (auto order), "mine" = exactly the order the user tapped
+  const [routeMode, setRouteMode] = useState("best");
+  // Where the user is starting from (live GPS or a typed place). Kept so
+  // that removing a stop re-builds the route from the same start point.
+  const [originLocation, setOriginLocation] = useState(null);
+  const [startPlace, setStartPlace] = useState("");
+  const [startPlaceError, setStartPlaceError] = useState(false);
+  const [detectedName, setDetectedName] = useState("");
+  const [gpsAccuracy, setGpsAccuracy] = useState(0); // metres; big = approximate (PC Wi-Fi/IP)
+  const [showManualStart, setShowManualStart] = useState(false);
+  const [locationError, setLocationError] = useState(""); // "" | "blocked" | "failed"
+  const manualPinRef = useRef(false); // true once the user has set the pin / typed a place
+  const lastNamedRef = useRef(null); // where we last asked for a place name
+
+  // Small inline 3-language helper for the new "Starting point" texts, so
+  // the i18n JSON files don't need to be touched at all.
+  const tx = (en, ta, hi) =>
+    i18n.language === "ta" ? ta : i18n.language === "hi" ? hi : en;
+
+  // Auto-detects the user's location as soon as the Planner opens, so no
+  // typing is needed. If permission is denied / GPS fails, the optional
+  // "Starting point" box appears as a fallback (locationStatus "denied").
+  const detectLocation = async () => {
+    setLocationStatus("loading");
+    setLocationError("");
+    try {
+      // On the web the browser itself shows the permission popup when
+      // getCurrentPosition is called, so a "not granted yet" answer here
+      // must NOT stop us (that was wrongly treated as "denied" before).
+      try {
+        const permStatus = await Geolocation.checkPermissions();
+        if (permStatus.location !== "granted") {
+          await Geolocation.requestPermissions();
+        }
+      } catch {
+        /* web / unsupported: fall through to getCurrentPosition */
+      }
+
+      let position;
+      try {
+        position = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+          timeout: 10000,
+        });
+      } catch (firstError) {
+        if (firstError && firstError.code === 1) throw firstError; // really denied
+        // Slow GPS / PC: retry with network (Wi-Fi) based location
+        position = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: false,
+          timeout: 15000,
+          maximumAge: 60000,
+        });
+      }
+
+      const loc = { lat: position.coords.latitude, lng: position.coords.longitude };
+      setOriginLocation(loc);
+      setGpsAccuracy(position.coords.accuracy || 0);
+      setLocationStatus("granted");
+      // Very rough fix (PC / weak GPS): open the "Starting point" box and
+      // map pin straight away so the user can confirm the real spot.
+      if ((position.coords.accuracy || 0) > 1500) setShowManualStart(true);
+      setDetectedName(await reversePlace(loc.lat, loc.lng, i18n.language));
+      return loc;
+    } catch (err) {
+      const msg = String((err && err.message) || "").toLowerCase();
+      const blocked = (err && err.code === 1) || msg.includes("denied");
+      setLocationError(blocked ? "blocked" : "failed");
+      setLocationStatus("denied");
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    detectLocation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // User dragged the pin / tapped the map: that exact spot becomes the start.
+  const handleMapPick = async (lat, lng) => {
+    manualPinRef.current = true;
+    const loc = { lat, lng };
+    setOriginLocation(loc);
+    setGpsAccuracy(0);
+    setLocationStatus("granted");
+    setShowManualStart(false);
+    setStartPlaceError(false);
+    setDetectedName(await reversePlace(lat, lng, i18n.language));
+  };
+
+  // Live tracking: keeps refining the position while the Planner is open
+  // (GPS usually gets more accurate after a few seconds). Stops updating
+  // as soon as the user sets the pin by hand.
+  useEffect(() => {
+    let watchId = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        watchId = await Geolocation.watchPosition(
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+          async (position) => {
+            if (cancelled || manualPinRef.current || !position) return;
+            const loc = { lat: position.coords.latitude, lng: position.coords.longitude };
+            setOriginLocation(loc);
+            setGpsAccuracy(position.coords.accuracy || 0);
+            setLocationStatus("granted");
+            const last = lastNamedRef.current;
+            const movedFar =
+              !last ||
+              Math.abs(last.lat - loc.lat) + Math.abs(last.lng - loc.lng) > 0.002; // ~200 m
+            if (movedFar) {
+              lastNamedRef.current = loc;
+              const name = await reversePlace(loc.lat, loc.lng, i18n.language);
+              if (!cancelled && !manualPinRef.current && name) setDetectedName(name);
+            }
+          }
+        );
+      } catch {
+        /* permission denied: the manual box / map pin still work */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (watchId) Geolocation.clearWatch({ id: watchId });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleTemple = (id) => {
     if (selectedIds.includes(id)) {
@@ -2025,7 +2288,8 @@ function Planner() {
   // Builds the timeline. `fromLocation` (if provided) is the user's live
   // {lat, lng} — when present, the first stop gets a real travel time from
   // where the user actually is, instead of starting the clock at 0.
-  const buildItinerary = async (fromLocation, idsOverride) => {
+  const buildItinerary = async (fromLocation, idsOverride, modeOverride) => {
+    const mode = modeOverride ?? routeMode;
     const ids = idsOverride ?? selectedIds;
     const selectedTemples = ids.map((id) =>
       temples.find((temple) => temple.id === id)
@@ -2034,26 +2298,53 @@ function Planner() {
     // Greedy nearest-neighbor ordering (straight-line distance is fine
     // just for deciding stop ORDER — the actual travel-time numbers shown
     // to the user come from real road routing below, not this distance).
-    const route = [selectedTemples[0]];
-    const remaining = selectedTemples.slice(1);
-
-    while (remaining.length > 0) {
-      const last = route[route.length - 1];
-
-      let nearestIndex = 0;
-      let nearestDistance = Infinity;
-
-      remaining.forEach((temple, index) => {
-        const distance = getDistanceKm(last.lat, last.lng, temple.lat, temple.lng);
-
-        if (distance < nearestDistance) {
-          nearestDistance = distance;
-          nearestIndex = index;
+    // Picks the stop ORDER (straight-line distance is fine just for
+    // deciding order — the travel times shown come from real road routing
+    // below). With the user's location known and a handful of temples
+    // (max 4 here = 24 possibilities), every possible order is tried and
+    // the one with the SHORTEST TOTAL trip (user -> stop 1 -> ... -> last)
+    // is used. Without a location it falls back to the old behaviour:
+    // start with the first temple tapped, then nearest-next.
+    let route;
+    if (mode === "mine") {
+      // "My order": keep the temples exactly in the order the user tapped them
+      route = [...selectedTemples];
+    } else if (fromLocation && selectedTemples.length <= 6) {
+      const permutations = (arr) =>
+        arr.length <= 1
+          ? [arr]
+          : arr.flatMap((item, i) =>
+              permutations([...arr.slice(0, i), ...arr.slice(i + 1)]).map((rest) => [item, ...rest])
+            );
+      let bestTotal = Infinity;
+      route = selectedTemples;
+      permutations(selectedTemples).forEach((order) => {
+        let total = getDistanceKm(fromLocation.lat, fromLocation.lng, order[0].lat, order[0].lng);
+        for (let i = 1; i < order.length; i++) {
+          total += getDistanceKm(order[i - 1].lat, order[i - 1].lng, order[i].lat, order[i].lng);
+        }
+        if (total < bestTotal) {
+          bestTotal = total;
+          route = order;
         }
       });
-
-      route.push(remaining[nearestIndex]);
-      remaining.splice(nearestIndex, 1);
+    } else {
+      route = [selectedTemples[0]];
+      const remaining = selectedTemples.slice(1);
+      while (remaining.length > 0) {
+        const last = route[route.length - 1];
+        let nearestIndex = 0;
+        let nearestDistance = Infinity;
+        remaining.forEach((temple, index) => {
+          const distance = getDistanceKm(last.lat, last.lng, temple.lat, temple.lng);
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestIndex = index;
+          }
+        });
+        route.push(remaining[nearestIndex]);
+        remaining.splice(nearestIndex, 1);
+      }
     }
 
     // Real road travel time for every leg, fetched from OSRM in parallel
@@ -2122,35 +2413,33 @@ function Planner() {
       return;
     }
 
-    setLocationStatus("loading");
-try {
-  // Explicitly request via Capacitor's own permission flow FIRST
-  const permStatus = await Geolocation.checkPermissions();
-  if (permStatus.location !== 'granted') {
-    const requested = await Geolocation.requestPermissions();
-    if (requested.location !== 'granted') {
-      throw new Error('Permission not granted');
-    }
-  }
+    setStartPlaceError(false);
 
-  const position = await Geolocation.getCurrentPosition({
-    enableHighAccuracy: true,
-    timeout: 8000,
-  });
-  setLocationStatus("granted");
+    // If the user typed a starting point, use that (works from anywhere
+    // in the world, no GPS needed). Otherwise fall through to live GPS.
+    if (startPlace.trim()) {
+      setLocationStatus("loading");
+      const typedLocation = await geocodePlace(startPlace.trim(), i18n.language);
+      if (!typedLocation) {
+        setLocationStatus("idle");
+        setStartPlaceError(true);
+        return;
+      }
+      setLocationStatus("granted");
+      manualPinRef.current = true;
+      setDetectedName(startPlace.trim());
+      setGpsAccuracy(0);
+      setShowManualStart(false);
+      setOriginLocation(typedLocation);
       setItineraryLoading(true);
-      buildItinerary({
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-      }).finally(() => setItineraryLoading(false));
-    } catch (error) {
-      // User denied the permission prompt, or the device couldn't get a
-      // fix — fall back to the old behaviour (itinerary starts at the
-      // first temple with no "travel from you" leg).
-      setLocationStatus("denied");
-      setItineraryLoading(true);
-      buildItinerary(null).finally(() => setItineraryLoading(false));
+      buildItinerary(typedLocation).finally(() => setItineraryLoading(false));
+      return;
     }
+
+    // Use the auto-detected location; if it isn't available yet, try again.
+    const loc = originLocation || (await detectLocation());
+    setItineraryLoading(true);
+    buildItinerary(loc || null).finally(() => setItineraryLoading(false));
   };
 
   // Clears everything and takes the user back to a blank slate so they
@@ -2159,7 +2448,8 @@ try {
     setSelectedIds([]);
     setItinerary(null);
     setAvailableHours(0);
-    setLocationStatus("idle");
+    setStartPlace("");
+    setStartPlaceError(false);
   };
 
   // Drops a single temple out of the current plan and re-builds the
@@ -2168,6 +2458,16 @@ try {
   // geolocation (that prompt already happened once for this session);
   // it just re-runs the nearest-neighbor ordering + real travel times
   // for the remaining stops.
+  // Switching "Best route" / "My order" re-builds the plan right away
+  // if one is already on screen.
+  const changeRouteMode = (mode) => {
+    setRouteMode(mode);
+    if (itinerary && selectedIds.length >= 2) {
+      setItineraryLoading(true);
+      buildItinerary(originLocation, undefined, mode).finally(() => setItineraryLoading(false));
+    }
+  };
+
   const removeTempleFromPlan = (id) => {
     const updatedIds = selectedIds.filter((item) => item !== id);
     setSelectedIds(updatedIds);
@@ -2180,7 +2480,7 @@ try {
     }
 
     setItineraryLoading(true);
-    buildItinerary(null, updatedIds).finally(() => setItineraryLoading(false));
+    buildItinerary(originLocation, updatedIds).finally(() => setItineraryLoading(false));
   };
 
   return (
@@ -2218,7 +2518,7 @@ try {
           type="number"
           min="1"
           max="12"
-          value={availableHours}
+          value={availableHours === 0 ? "" : availableHours}
           onChange={(e) => setAvailableHours(Number(e.target.value))}
         />
 
@@ -2226,6 +2526,150 @@ try {
           {itineraryLoading ? "..." : t("planner.generateItinerary")}
         </button>
       </div>
+
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "8px",
+          margin: "10px 0",
+        }}
+      >
+        <strong>{tx("Route order:", "பயண வரிசை:", "यात्रा क्रम:")}</strong>
+        {[
+          ["best", tx("Best route (shortest trip)", "சிறந்த வழி (குறைந்த பயணம்)", "सबसे अच्छा रास्ता (कम यात्रा)")],
+          ["mine", tx("My order (as I tapped)", "என் வரிசை (நான் தேர்ந்தெடுத்தபடி)", "मेरा क्रम (जैसे मैंने चुना)")],
+        ].map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => changeRouteMode(mode)}
+            disabled={itineraryLoading}
+            style={{
+              padding: "6px 12px",
+              borderRadius: "999px",
+              border: "1px solid #8a3a14",
+              cursor: "pointer",
+              background: routeMode === mode ? "#8a3a14" : "transparent",
+              color: routeMode === mode ? "#fff" : "#8a3a14",
+            }}
+          >
+            {routeMode === mode ? "✓ " : ""}
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {locationStatus === "granted" && detectedName && (
+        <p className="planner-location-status">
+          📍 {tx("Starting from", "புறப்படும் இடம்", "यहाँ से शुरुआत")}: {detectedName}
+          {originLocation && (
+            <span style={{ opacity: 0.7, fontSize: "0.85em" }}>
+              {" "}
+              ({originLocation.lat.toFixed(5)}, {originLocation.lng.toFixed(5)}
+              {gpsAccuracy > 0 ? ` ±${Math.round(gpsAccuracy)} m` : ""})
+            </span>
+          )}
+          {" "}
+          <button
+            type="button"
+            className="planner-clear-btn"
+            style={{ marginLeft: "8px" }}
+            onClick={() => setShowManualStart(true)}
+          >
+            {tx("Wrong? Change", "தவறா? மாற்று", "गलत? बदलें")}
+          </button>
+          <button
+            type="button"
+            className="planner-clear-btn"
+            style={{ marginLeft: "8px" }}
+            onClick={() => {
+              manualPinRef.current = false;
+              setOriginLocation(null);
+              setDetectedName("");
+              detectLocation();
+            }}
+          >
+            {tx("Detect again", "மீண்டும் கண்டறி", "फिर से खोजें")}
+          </button>
+        </p>
+      )}
+
+      {locationStatus === "granted" && gpsAccuracy > 500 && (
+        <p className="planner-location-status">
+          ⚠️{" "}
+          {tx(
+            `Approximate location (about ${Math.round(gpsAccuracy / 1000)} km off). This is common on a PC — use your phone for exact GPS, or tap "Wrong? Change".`,
+            `தோராயமான இருப்பிடம் (சுமார் ${Math.round(gpsAccuracy / 1000)} கி.மீ வேறுபாடு இருக்கலாம்). கணினியில் இது சாதாரணம் — துல்லியமான GPS-க்கு மொபைலை பயன்படுத்தவும் அல்லது "தவறா? மாற்று" அழுத்தவும்.`,
+            `अनुमानित स्थान (लगभग ${Math.round(gpsAccuracy / 1000)} किमी का अंतर हो सकता है)। PC पर यह सामान्य है — सटीक GPS के लिए फ़ोन इस्तेमाल करें या "गलत? बदलें" दबाएँ।`
+          )}
+        </p>
+      )}
+
+      <LocationMap location={originLocation} accuracy={gpsAccuracy} onPick={handleMapPick} />
+      <p className="planner-location-status">
+        {tx(
+          "Drag the 📍 pin or tap the map to set your exact starting spot.",
+          "துல்லியமான இடத்திற்கு 📍 குறியை இழுக்கவும் அல்லது வரைபடத்தில் தட்டவும்.",
+          "सटीक स्थान के लिए 📍 पिन खींचें या मानचित्र पर टैप करें।"
+        )}
+      </p>
+
+      {locationStatus === "denied" && (
+        <p className="planner-location-status">
+          {locationError === "blocked"
+            ? tx(
+                "Location is blocked for this site. Click the 🔒 / location icon in the address bar → set Location to Allow → refresh the page. Or drag the pin on the map.",
+                "இந்த தளத்திற்கு இருப்பிடம் தடுக்கப்பட்டுள்ளது. முகவரிப் பட்டியில் உள்ள 🔒 / இருப்பிட குறியை அழுத்தி Location-ஐ Allow செய்து பக்கத்தை Refresh செய்யவும். அல்லது வரைபடத்தில் குறியை இழுக்கவும்.",
+                "इस साइट के लिए लोकेशन ब्लॉक है। एड्रेस बार में 🔒 / लोकेशन आइकन दबाकर Location को Allow करें और पेज रीफ्रेश करें। या मानचित्र पर पिन खींचें।"
+              )
+            : tx(
+                "Could not get your location (GPS/Wi-Fi is slow or off). Tap \"Detect again\", or drag the pin on the map.",
+                "இருப்பிடத்தை பெற முடியவில்லை (GPS/Wi-Fi மெதுவாக அல்லது அணைந்துள்ளது). \"மீண்டும் கண்டறி\" அழுத்தவும் அல்லது வரைபடத்தில் குறியை இழுக்கவும்.",
+                "लोकेशन नहीं मिल पाई (GPS/Wi-Fi धीमा या बंद है)। \"फिर से खोजें\" दबाएँ या मानचित्र पर पिन खींचें।"
+              )}{" "}
+          <button
+            type="button"
+            className="planner-clear-btn"
+            onClick={() => {
+              manualPinRef.current = false;
+              detectLocation();
+            }}
+          >
+            {tx("Detect again", "மீண்டும் கண்டறி", "फिर से खोजें")}
+          </button>
+        </p>
+      )}
+
+      {(locationStatus === "denied" || startPlaceError || showManualStart) && (
+      <div className="planner-time-input">
+        <label>
+          {tx("Starting point", "புறப்படும் இடம்", "शुरुआती स्थान")}
+        </label>
+        <input
+          type="text"
+          style={{ width: "100%", maxWidth: "320px" }}
+          value={startPlace}
+          onChange={(e) => setStartPlace(e.target.value)}
+          placeholder={tx(
+            "Enter your starting point (town / area / city)",
+            "புறப்படும் இடத்தை உள்ளிடவும் (ஊர் / பகுதி / நகரம்)",
+            "शुरुआती स्थान दर्ज करें (शहर / इलाका)"
+          )}
+        />
+      </div>
+      )}
+
+      {startPlaceError && (
+        <p className="planner-location-status">
+          {tx(
+            "Could not find that place. Please try a different name.",
+            "அந்த இடம் கிடைக்கவில்லை. வேறு பெயரை முயற்சிக்கவும்.",
+            "वह स्थान नहीं मिला। कृपया दूसरा नाम आज़माएँ।"
+          )}
+        </p>
+      )}
 
       {locationStatus === "loading" && (
         <p className="planner-location-status">{t("planner.locatingYou")}</p>
