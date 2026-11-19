@@ -3786,7 +3786,9 @@ function AdminLogin() {
 // facility fields are added to temples.js later.)
 // =========================
 
-const ADMIN_STATUS_OPTIONS = ["Available", "Limited", "Not Available", "Needs Maintenance", "Unknown"];
+// "Unknown" is intentionally not offered here: it is displayed as "Not Available"
+// in every language, so listing it made "Not Available" appear twice in the dropdown.
+const ADMIN_STATUS_OPTIONS = ["Available", "Limited", "Not Available", "Needs Maintenance"];
 
 // =========================
 // VISITOR REQUESTS
@@ -4401,7 +4403,7 @@ function AdminDashboard() {
                       : t(`facilities.items.${facilityKey}`)}
                   </label>
                   <select
-                    value={field.status}
+                    value={field.status === "Unknown" ? "Not Available" : field.status}
                     onChange={(e) =>
                       handleFacilityChange(categoryKey, facilityKey, e.target.value)
                     }
