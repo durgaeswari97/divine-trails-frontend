@@ -32,6 +32,7 @@ import {
   fetchTempleRequests,
   updateRequestStatus as apiUpdateRequestStatus,
   deleteTempleRequest,
+  submitFeedback,
   SERVER_ORIGIN,
 } from "./api.js";
 import { Geolocation } from '@capacitor/geolocation';
@@ -2918,13 +2919,55 @@ function HospitalityPlacesModal({ title, places, temple, onClose }) {
 // FEEDBACK MODULE
 // =========================
 
+// The form shows translated rating labels, but the backend stores the
+// English labels, so each option submits a fixed key that is mapped here.
+const FEEDBACK_RATING_LABELS = {
+  excellent: "⭐⭐⭐⭐⭐ Excellent",
+  good: "⭐⭐⭐⭐ Good",
+  average: "⭐⭐⭐ Average",
+  poor: "⭐⭐ Poor",
+};
+
 function Feedback() {
   const { t, i18n } = useTranslation();
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e) => {
+  // POST /api/feedback (api.js -> submitFeedback). The form fields are read
+  // with FormData from their `name` attributes, so the inputs stay uncontrolled.
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    const data = new FormData(e.currentTarget);
+    const temple = temples.find((tp) => tp.id === Number(data.get("templeId")));
+    const rating = FEEDBACK_RATING_LABELS[data.get("rating")];
+    if (!temple || !rating) return;
+
+    setSubmitting(true);
+    setError("");
+    try {
+      await submitFeedback({
+        templeId: temple.id,
+        templeName: temple.name, // English name, as stored in MongoDB
+        rating,
+        message: String(data.get("message") || "").trim(),
+        visitorName: String(data.get("visitorName") || "").trim(),
+        visitorAge: Number(data.get("visitorAge")),
+        visitorPlace: String(data.get("visitorPlace") || "").trim(),
+        visitorMobile: String(data.get("visitorMobile") || "").trim(),
+        language: String(i18n.language || "en").slice(0, 2),
+      });
+      setSubmitted(true);
+    } catch (err) {
+      console.error("Feedback submit failed:", err);
+      setError(
+        t("feedback.submitError", {
+          defaultValue: "Could not submit feedback. Please try again.",
+        })
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -2943,6 +2986,7 @@ function Feedback() {
             <input
               type="text"
               required
+              name="visitorName"
               placeholder={t("feedback.visitorNamePlaceholder")}
             />
 
@@ -2952,6 +2996,7 @@ function Feedback() {
               min="1"
               max="120"
               required
+              name="visitorAge"
               placeholder={t("feedback.visitorAgePlaceholder")}
             />
 
@@ -2959,6 +3004,7 @@ function Feedback() {
             <input
               type="text"
               required
+              name="visitorPlace"
               placeholder={t("feedback.visitorPlacePlaceholder")}
             />
 
@@ -2968,6 +3014,7 @@ function Feedback() {
               required
               pattern="[0-9]{10}"
               title={t("feedback.visitorMobileHint")}
+              name="visitorMobile"
               placeholder={t("feedback.visitorMobilePlaceholder")}
             />
           </div>
@@ -2979,33 +3026,43 @@ function Feedback() {
 
             <label>{t("feedback.selectTemple")}</label>
 
-            <select required>
+            <select name="templeId" required>
               <option value="">{t("feedback.selectTemple")}</option>
               {temples.map((temple) => (
-                <option key={temple.id}>{localize(temple, "name", i18n.language)}</option>
+                <option key={temple.id} value={temple.id}>
+                  {localize(temple, "name", i18n.language)}
+                </option>
               ))}
             </select>
 
             <label>{t("feedback.facilityRating")}</label>
 
-            <select required>
+            <select name="rating" required>
               <option value="">{t("feedback.selectRating")}</option>
-              <option>{t("feedback.ratings.excellent")}</option>
-              <option>{t("feedback.ratings.good")}</option>
-              <option>{t("feedback.ratings.average")}</option>
-              <option>{t("feedback.ratings.poor")}</option>
+              <option value="excellent">{t("feedback.ratings.excellent")}</option>
+              <option value="good">{t("feedback.ratings.good")}</option>
+              <option value="average">{t("feedback.ratings.average")}</option>
+              <option value="poor">{t("feedback.ratings.poor")}</option>
             </select>
 
             <label>{t("feedback.yourFeedback")}</label>
 
             <textarea
+              name="message"
               rows="6"
               placeholder={t("feedback.feedbackPlaceholder")}
               required
             />
           </div>
 
-          <button type="submit" className="feedback-submit-full">{t("feedback.submit")}</button>
+          {error && (
+            <p role="alert" style={{ color: "#b3261e", gridColumn: "1 / -1", textAlign: "center" }}>
+              {error}
+            </p>
+          )}
+          <button type="submit" className="feedback-submit-full" disabled={submitting}>
+            {t("feedback.submit")}
+          </button>
         </form>
       ) : (
         <div className="success-message">
@@ -4971,7 +5028,42 @@ function TempleChatbot() {
 }
 
 
+// =========================
+// Live data overlay: public pages still read the bundled temples.js
+// (so the app works instantly and offline), then this merges the latest
+// MongoDB data from GET /api/temples on top of it. Admin edits made in the
+// dashboard therefore show up for visitors on their next page load.
+// If the API is down or slow, the bundled data simply stays as fallback.
+// =========================
+function hydrateTemplesFromApi(apiTemples) {
+  if (!Array.isArray(apiTemples) || apiTemples.length === 0) return false;
+  apiTemples.forEach((apiTemple) => {
+    const existing = temples.find((t) => t.id === apiTemple.id);
+    if (existing) Object.assign(existing, apiTemple); // same object, so old references update too
+    else temples.push(apiTemple);
+  });
+  return true;
+}
+
 function App() {
+  const [, setTemplesVersion] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchTemplesFromApi()
+      .then((data) => {
+        if (!cancelled && hydrateTemplesFromApi(data)) {
+          setTemplesVersion((v) => v + 1); // re-render with fresh data
+        }
+      })
+      .catch(() => {
+        /* keep bundled temples.js as fallback */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <BrowserRouter>
       <Navbar />
