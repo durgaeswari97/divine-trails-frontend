@@ -40,14 +40,27 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 // =========================
 // ADMIN SESSION HELPERS
-// Single source of truth for what's stored in localStorage after login:
+// Single source of truth for what's stored after login:
 // { token, email, role, templeIds }. role is "superAdmin" | "templeAdmin".
+// The session is kept in sessionStorage (not localStorage), so it ends
+// automatically when the tab or browser is closed. If an admin leaves
+// without pressing Logout, the next visit starts logged out and the
+// "Admin Login" button shows again.
 // =========================
 const ADMIN_SESSION_KEY = "adminSession";
 
+// One-time cleanup: earlier versions saved the session in localStorage,
+// where it stayed for days. Remove any such leftover so it cannot keep
+// an old browser logged in.
+try {
+  localStorage.removeItem(ADMIN_SESSION_KEY);
+} catch {
+  /* storage not available */
+}
+
 function getAdminSession() {
   try {
-    const raw = localStorage.getItem(ADMIN_SESSION_KEY);
+    const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -55,11 +68,11 @@ function getAdminSession() {
 }
 
 function setAdminSession(session) {
-  localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
+  sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
 }
 
 function clearAdminSession() {
-  localStorage.removeItem(ADMIN_SESSION_KEY);
+  sessionStorage.removeItem(ADMIN_SESSION_KEY);
 }
 
 // Wrap any admin-only route with this. No valid session -> bounce to login.
@@ -1200,6 +1213,15 @@ function Navbar() {
             {!isAdminLoggedIn && (
               <Link to="/admin-login" className="admin-button admin-button-desktop">
                 {t("nav.adminLogin")}
+              </Link>
+            )}
+
+            {/* Logged-in admin (current tab): show a way back to the
+               dashboard. The Logout button now lives only on the
+               dashboard page itself (see AdminDashboard header). */}
+            {isAdminLoggedIn && (
+              <Link to="/admin-dashboard" className="admin-button admin-button-desktop">
+                {t("admin.dashboardTitle")}
               </Link>
             )}
 
