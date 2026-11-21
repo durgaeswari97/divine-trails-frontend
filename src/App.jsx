@@ -4894,6 +4894,15 @@ function AdminDashboard() {
                       <strong>{req.facilityLabel}</strong>
                     </p>
                     {req.message && <p>{req.message}</p>}
+                    {req.imageUrls && req.imageUrls.length > 0 && (
+                      <div className="image-preview-grid">
+                        {req.imageUrls.map((url, i) => (
+                          <div className="image-preview-item" key={i}>
+                            <img src={`${SERVER_ORIGIN}${url}`} alt={`${req.facilityLabel}-${i}`} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
 
