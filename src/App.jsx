@@ -1210,20 +1210,16 @@ function Navbar() {
                top row as the logo (row 1), right side, next to Language;
                the marquee (Home...SOS) becomes its own row below via
                CSS — see .navbar / .nav-links mobile rules in App.css. */}
-            {!isAdminLoggedIn && (
-              <Link to="/admin-login" className="admin-button admin-button-desktop">
-                {t("nav.adminLogin")}
-              </Link>
-            )}
-
-            {/* Logged-in admin (current tab): show a way back to the
-               dashboard. The Logout button now lives only on the
-               dashboard page itself (see AdminDashboard header). */}
-            {isAdminLoggedIn && (
-              <Link to="/admin-dashboard" className="admin-button admin-button-desktop">
-                {t("admin.dashboardTitle")}
-              </Link>
-            )}
+            {/* Always labelled "Admin Login". If the admin already has a
+               session in this tab it goes straight to the dashboard,
+               otherwise to the login page. The session lives in
+               sessionStorage, so closing the tab ends it (TC21). */}
+            <Link
+              to={isAdminLoggedIn ? "/admin-dashboard" : "/admin-login"}
+              className="admin-button admin-button-desktop"
+            >
+              {t("nav.adminLogin")}
+            </Link>
 
             <LanguageSwitcher />
           </div>
