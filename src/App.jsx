@@ -3986,12 +3986,37 @@ function AdminDashboard() {
       });
   };
 
-  const handleRequestDecision = (requestId, status) => {
+  // currentStatus is the request's status before this click. Changing an
+  // already-decided request re-sends the visitor an email, so ask first.
+  const handleRequestDecision = (requestId, status, currentStatus = "Pending") => {
+    if (currentStatus !== "Pending") {
+      const sure = window.confirm(
+        t(
+          "admin.requestsChangeConfirm",
+          "This request was already decided. Changing it will send the visitor a new email. Continue?"
+        )
+      );
+      if (!sure) return;
+    }
+
     if (status === "Denied") {
       openDenyDialog(requestId);
       return;
     }
     sendDecision(requestId, status);
+  };
+
+  // Moves a decided request back to Pending (e.g. clicked by mistake).
+  // The backend does not notify the visitor for this.
+  const handleReopenRequest = (requestId) => {
+    const sure = window.confirm(
+      t(
+        "admin.requestsReopenConfirm",
+        "Move this request back to Pending? The visitor will not be notified."
+      )
+    );
+    if (!sure) return;
+    sendDecision(requestId, "Pending");
   };
 
   const confirmDeny = async () => {
@@ -4973,26 +4998,42 @@ function AdminDashboard() {
                 )}
 
                 <div className="admin-request-decision-btns">
-                  <button
-                    type="button"
-                    className="admin-request-accept-btn"
-                    disabled={decidingRequestId === req._id}
-                    onClick={() => handleRequestDecision(req._id, "Accepted")}
-                  >
-                    {decidingRequestId === req._id
-                      ? "…"
-                      : t("admin.requestsAcceptBtn", "✓ Accept")}
-                  </button>
-                  <button
-                    type="button"
-                    className="admin-request-deny-btn"
-                    disabled={decidingRequestId === req._id}
-                    onClick={() => handleRequestDecision(req._id, "Denied")}
-                  >
-                    {decidingRequestId === req._id
-                      ? "…"
-                      : t("admin.requestsDenyBtn", "✕ Deny")}
-                  </button>
+                  {req.status !== "Accepted" && (
+                    <button
+                      type="button"
+                      className="admin-request-accept-btn"
+                      disabled={decidingRequestId === req._id}
+                      onClick={() => handleRequestDecision(req._id, "Accepted", req.status)}
+                    >
+                      {decidingRequestId === req._id
+                        ? "…"
+                        : t("admin.requestsAcceptBtn", "✓ Accept")}
+                    </button>
+                  )}
+                  {req.status !== "Denied" && (
+                    <button
+                      type="button"
+                      className="admin-request-deny-btn"
+                      disabled={decidingRequestId === req._id}
+                      onClick={() => handleRequestDecision(req._id, "Denied", req.status)}
+                    >
+                      {decidingRequestId === req._id
+                        ? "…"
+                        : t("admin.requestsDenyBtn", "✕ Deny")}
+                    </button>
+                  )}
+                  {req.status !== "Pending" && (
+                    <button
+                      type="button"
+                      className="admin-request-delete-btn admin-request-reopen-btn"
+                      disabled={decidingRequestId === req._id}
+                      onClick={() => handleReopenRequest(req._id)}
+                    >
+                      {decidingRequestId === req._id
+                        ? "…"
+                        : `↺ ${t("admin.requestsReopen", "Reopen")}`}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="admin-request-delete-btn"
@@ -5039,7 +5080,7 @@ function AdminDashboard() {
                 <p>
                   {t(
                     "admin.denyDialogHint",
-                    "Choose the official reason. The visitor will receive it by SMS and email."
+                    "Choose the official reason. The visitor will receive it by email."
                   )}
                 </p>
 

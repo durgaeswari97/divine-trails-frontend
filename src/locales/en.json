@@ -93,7 +93,8 @@
     "tapToSeeLocation": "Tap to see location",
     "locationNotDocumented": "Location not documented yet",
     "timingNotAvailable": "Timing not available",
-    "close": "Close"
+    "close": "Close",
+    "loading": "Loading..."
   },
   "status": {
     "available": "Available",
@@ -258,7 +259,8 @@
     "visitorMobile": "Mobile Number",
     "visitorMobilePlaceholder": "10-digit mobile number",
     "visitorMobileHint": "Enter a valid 10-digit mobile number",
-    "visitExperienceHeading": "Visit Experience"
+    "visitExperienceHeading": "Visit Experience",
+    "submitError": "Could not submit feedback. Please try again."
   },
   "requests": {
     "label": "TEMPLE REQUESTS",
@@ -289,7 +291,8 @@
     "chooseFiles": "Choose Photos",
     "noFileChosen": "No photo chosen",
     "filesChosenCount_one": "{{count}} photo chosen",
-    "filesChosenCount_other": "{{count}} photos chosen"
+    "filesChosenCount_other": "{{count}} photos chosen",
+    "submitError": "Something went wrong. Please try again."
   },
   "compare": {
     "label": "TEMPLE COMPARISON",
@@ -376,7 +379,36 @@
     "festivalDescription": "Description (optional)",
     "festivalIcon": "Icon (optional emoji)",
     "existingFestivalName": "Existing Festival Name",
-    "logoutBtn": "Logout"
+    "logoutBtn": "Logout",
+    "requestsAcceptBtn": "✓ Accept",
+    "requestsDenyBtn": "✕ Deny",
+    "requestsAccepted": "Accepted",
+    "requestsDenied": "Denied",
+    "requestsNoteLabel": "Note sent to visitor:",
+    "noTemplesAssigned": "No temples are assigned to this account yet.",
+    "denyReasonLabel": "Reason for denial:",
+    "denyDialogTitle": "Deny request",
+    "denyDialogHint": "Choose the official reason. The visitor will receive it by email.",
+    "denyReasonLabelField": "Reason",
+    "denyReasonPlaceholder": "Select a reason",
+    "denyNoteLabel": "Additional note (optional)",
+    "denyNoteLabelRequired": "Note (required)",
+    "denyNotePlaceholder": "e.g. Planned for next financial year",
+    "denyReasonRequired": "Please choose a reason.",
+    "denyNoteRequired": "Please add a note for “Other”.",
+    "denyConfirmBtn": "Confirm denial",
+    "denyCancelBtn": "Cancel",
+    "denyReasons": {
+      "budget": "Budget / funds are not available at present",
+      "technical": "Not technically feasible at this temple (space, structure or safety)",
+      "approval": "Requires approval from a higher authority (HR&CE / Government)",
+      "inProgress": "Already planned or work is in progress",
+      "duplicate": "Duplicate of an existing request",
+      "insufficient": "Not enough information to act on this request",
+      "other": "Other (see note)"
+    },
+    "requestsChangeConfirm": "This request was already decided. Changing it will send the visitor a new email. Continue?",
+    "requestsReopenConfirm": "Move this request back to Pending? The visitor will not be notified."
   },
   "sos": {
     "openAria": "Open emergency SOS help",

@@ -93,7 +93,8 @@
     "tapToSeeLocation": "स्थान देखने के लिए टैप करें",
     "locationNotDocumented": "स्थान अभी तक दर्ज नहीं किया गया",
     "timingNotAvailable": "समय उपलब्ध नहीं है",
-    "close": "बंद करें"
+    "close": "बंद करें",
+    "loading": "लोड हो रहा है..."
   },
   "status": {
     "available": "उपलब्ध है",
@@ -258,7 +259,8 @@
     "visitorMobile": "मोबाइल नंबर",
     "visitorMobilePlaceholder": "10 अंकों का मोबाइल नंबर",
     "visitorMobileHint": "मान्य 10 अंकों का मोबाइल नंबर दर्ज करें",
-    "visitExperienceHeading": "यात्रा अनुभव"
+    "visitExperienceHeading": "यात्रा अनुभव",
+    "submitError": "प्रतिक्रिया सबमिट नहीं हो सकी। कृपया पुनः प्रयास करें।"
   },
   "requests": {
     "label": "मंदिर अनुरोध",
@@ -288,7 +290,8 @@
     "visitorEmailPlaceholder": "अपना ईमेल दर्ज करें",
     "chooseFiles": "फ़ोटो चुनें",
     "noFileChosen": "कोई फ़ोटो नहीं चुनी गई",
-    "filesChosenCount_other": "{{count}} फ़ोटो चुनी गईं"
+    "filesChosenCount_other": "{{count}} फ़ोटो चुनी गईं",
+    "submitError": "कुछ गलत हो गया। कृपया पुनः प्रयास करें।"
   },
   "compare": {
     "label": "मंदिर तुलना",
@@ -375,7 +378,36 @@
     "festivalDescription": "विवरण (वैकल्पिक)",
     "festivalIcon": "आइकन (वैकल्पिक इमोजी)",
     "existingFestivalName": "मौजूदा त्योहार का नाम",
-    "logoutBtn": "लॉग आउट"
+    "logoutBtn": "लॉग आउट",
+    "requestsAcceptBtn": "✓ स्वीकार करें",
+    "requestsDenyBtn": "✕ अस्वीकार करें",
+    "requestsAccepted": "स्वीकृत",
+    "requestsDenied": "अस्वीकृत",
+    "requestsNoteLabel": "आगंतुक को भेजा गया नोट:",
+    "noTemplesAssigned": "इस खाते को अभी तक कोई मंदिर नहीं सौंपा गया है।",
+    "denyReasonLabel": "अस्वीकार करने का कारण:",
+    "denyDialogTitle": "अनुरोध अस्वीकार करें",
+    "denyDialogHint": "आधिकारिक कारण चुनें। आगंतुक को यह ईमेल से भेजा जाएगा।",
+    "denyReasonLabelField": "कारण",
+    "denyReasonPlaceholder": "कारण चुनें",
+    "denyNoteLabel": "अतिरिक्त नोट (वैकल्पिक)",
+    "denyNoteLabelRequired": "नोट (आवश्यक)",
+    "denyNotePlaceholder": "उदा. अगले वित्तीय वर्ष के लिए योजनाबद्ध",
+    "denyReasonRequired": "कृपया कोई कारण चुनें।",
+    "denyNoteRequired": "कृपया “अन्य” के लिए एक नोट जोड़ें।",
+    "denyConfirmBtn": "अस्वीकृति की पुष्टि करें",
+    "denyCancelBtn": "रद्द करें",
+    "denyReasons": {
+      "budget": "वर्तमान में बजट/धनराशि उपलब्ध नहीं है",
+      "technical": "इस मंदिर में तकनीकी रूप से संभव नहीं है (स्थान, संरचना या सुरक्षा)",
+      "approval": "उच्च प्राधिकारी (HR&CE / सरकार) की मंजूरी आवश्यक है",
+      "inProgress": "पहले से योजनाबद्ध है या कार्य प्रगति पर है",
+      "duplicate": "मौजूदा अनुरोध की प्रतिलिपि",
+      "insufficient": "इस अनुरोध पर कार्रवाई के लिए पर्याप्त जानकारी नहीं है",
+      "other": "अन्य (टिप्पणी देखें)"
+    },
+    "requestsChangeConfirm": "इस अनुरोध पर पहले ही निर्णय हो चुका है। इसे बदलने पर आगंतुक को नया ईमेल भेजा जाएगा। जारी रखें?",
+    "requestsReopenConfirm": "क्या इस अनुरोध को वापस लंबित करें? आगंतुक को सूचित नहीं किया जाएगा।"
   },
   "sos": {
     "openAria": "आपातकालीन SOS सहायता खोलें",
