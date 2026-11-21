@@ -192,9 +192,10 @@ export async function fetchTempleRequests(templeId, token) {
 }
 
 // PATCH /api/requests/:templeId/:requestId/status  (admin only — needs a JWT)
-// status: "Accepted" | "Denied", adminNote (optional) — the backend sends
-// the visitor an SMS + email in their submission language automatically.
-export async function updateRequestStatus(templeId, requestId, status, adminNote, token) {
+// status: "Accepted" | "Denied". When denying, reasonKey (an official reason
+// such as "budget" or "technical") is required; adminNote is optional detail.
+// The backend sends the visitor an SMS + email in their submission language.
+export async function updateRequestStatus(templeId, requestId, status, adminNote, token, reasonKey) {
   const res = await fetch(
     `${API_BASE}/requests/${templeId}/${requestId}/status`,
     {
@@ -203,7 +204,7 @@ export async function updateRequestStatus(templeId, requestId, status, adminNote
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ status, adminNote }),
+      body: JSON.stringify({ status, adminNote, reasonKey }),
     }
   );
   return handleResponse(res);

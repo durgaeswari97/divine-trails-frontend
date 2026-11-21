@@ -3824,6 +3824,19 @@ const REQUEST_TYPE_ICONS = {
   general: "💬",
 };
 
+// Official reasons an admin can pick when denying a request. The keys must
+// match DENY_REASONS in server/utils/notifyTemplates.js. The English text is
+// the fallback; translate via admin.denyReasons.<key> in the locale files.
+const DENY_REASON_DEFAULTS = {
+  budget: "Budget / funds are not available at present",
+  technical: "Not technically feasible at this temple (space, structure or safety)",
+  approval: "Requires approval from a higher authority (HR&CE / Government)",
+  inProgress: "Already planned or work is in progress",
+  duplicate: "Duplicate of an existing request",
+  insufficient: "Not enough information to act on this request",
+  other: "Other (see note)",
+};
+
 function AdminDashboard() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -3935,27 +3948,63 @@ function AdminDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTemple, requestsTick]);
 
-  const handleRequestDecision = (requestId, status) => {
-    let adminNote;
-    if (status === "Denied") {
-      adminNote = window.prompt(
-        t("admin.requestsDenyReasonPrompt", "Optional reason for the visitor (shown in their notification):"),
-        ""
-      );
-      if (adminNote === null) return; // cancelled the prompt
-    }
+  // ---- Deny dialog (official reason + optional note) ----
+  const [denyTarget, setDenyTarget] = useState(null); // requestId being denied
+  const [denyReasonKey, setDenyReasonKey] = useState("");
+  const [denyNote, setDenyNote] = useState("");
+  const [denyError, setDenyError] = useState("");
 
+  const openDenyDialog = (requestId) => {
+    setDenyTarget(requestId);
+    setDenyReasonKey("");
+    setDenyNote("");
+    setDenyError("");
+  };
+
+  const closeDenyDialog = () => setDenyTarget(null);
+
+  const sendDecision = (requestId, status, adminNote, reasonKey) => {
     setDecidingRequestId(requestId);
-    apiUpdateRequestStatus(selectedTemple.id, requestId, status, adminNote, session?.token)
+    return apiUpdateRequestStatus(
+      selectedTemple.id,
+      requestId,
+      status,
+      adminNote,
+      session?.token,
+      reasonKey
+    )
       .then(() => {
         setRequestsTick((tick) => tick + 1);
+        return true;
       })
       .catch((err) => {
         alert(err.message || "Failed to update request");
+        return false;
       })
       .finally(() => {
         setDecidingRequestId(null);
       });
+  };
+
+  const handleRequestDecision = (requestId, status) => {
+    if (status === "Denied") {
+      openDenyDialog(requestId);
+      return;
+    }
+    sendDecision(requestId, status);
+  };
+
+  const confirmDeny = async () => {
+    if (!denyReasonKey) {
+      setDenyError(t("admin.denyReasonRequired", "Please choose a reason."));
+      return;
+    }
+    if (denyReasonKey === "other" && !denyNote.trim()) {
+      setDenyError(t("admin.denyNoteRequired", "Please add a note for \u201cOther\u201d."));
+      return;
+    }
+    const ok = await sendDecision(denyTarget, "Denied", denyNote.trim(), denyReasonKey);
+    if (ok) closeDenyDialog();
   };
 
   const handleDeleteRequest = (requestId) => {
@@ -4910,6 +4959,13 @@ function AdminDashboard() {
                   {new Date(req.createdAt).toLocaleString()}
                 </p>
 
+                {req.status === "Denied" && req.denyReasonKey && (
+                  <p className="admin-request-note">
+                    <strong>{t("admin.denyReasonLabel", "Reason for denial:")}</strong>{" "}
+                    {t(`admin.denyReasons.${req.denyReasonKey}`, DENY_REASON_DEFAULTS[req.denyReasonKey] || req.denyReasonKey)}
+                  </p>
+                )}
+
                 {req.adminNote && (
                   <p className="admin-request-note">
                     {t("admin.requestsNoteLabel", "Note sent to visitor:")} {req.adminNote}
@@ -4954,6 +5010,101 @@ function AdminDashboard() {
           </div>
         )}
       </section>
+
+      {denyTarget &&
+        createPortal(
+          <div className="facility-modal-overlay" onClick={closeDenyDialog}>
+            <div
+              className="facility-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("admin.denyDialogTitle", "Deny request")}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="facility-modal-sticky-top">
+                <div className="facility-modal-header">
+                  <h2>{t("admin.denyDialogTitle", "Deny request")}</h2>
+                  <button
+                    type="button"
+                    className="facility-modal-close"
+                    onClick={closeDenyDialog}
+                    aria-label={t("common.close", "Close")}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="facility-modal-body">
+                <p>
+                  {t(
+                    "admin.denyDialogHint",
+                    "Choose the official reason. The visitor will receive it by SMS and email."
+                  )}
+                </p>
+
+                <label>{t("admin.denyReasonLabelField", "Reason")}</label>
+                <select
+                  className="temple-select"
+                  value={denyReasonKey}
+                  onChange={(e) => {
+                    setDenyReasonKey(e.target.value);
+                    setDenyError("");
+                  }}
+                >
+                  <option value="">{t("admin.denyReasonPlaceholder", "Select a reason")}</option>
+                  {Object.keys(DENY_REASON_DEFAULTS).map((key) => (
+                    <option key={key} value={key}>
+                      {t(`admin.denyReasons.${key}`, DENY_REASON_DEFAULTS[key])}
+                    </option>
+                  ))}
+                </select>
+
+                <label>
+                  {denyReasonKey === "other"
+                    ? t("admin.denyNoteLabelRequired", "Note (required)")
+                    : t("admin.denyNoteLabel", "Additional note (optional)")}
+                </label>
+                <textarea
+                  rows="3"
+                  maxLength={300}
+                  value={denyNote}
+                  placeholder={t(
+                    "admin.denyNotePlaceholder",
+                    "e.g. Planned for next financial year"
+                  )}
+                  onChange={(e) => {
+                    setDenyNote(e.target.value);
+                    setDenyError("");
+                  }}
+                />
+
+                {denyError && <p className="error-message">{denyError}</p>}
+              </div>
+
+              <div className="facility-modal-footer">
+                <button
+                  type="button"
+                  className="admin-request-deny-btn"
+                  disabled={decidingRequestId === denyTarget}
+                  onClick={confirmDeny}
+                >
+                  {decidingRequestId === denyTarget
+                    ? "…"
+                    : t("admin.denyConfirmBtn", "Confirm denial")}
+                </button>
+                <button
+                  type="button"
+                  className="facility-modal-hide"
+                  onClick={closeDenyDialog}
+                >
+                  {t("admin.denyCancelBtn", "Cancel")}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </main>
   );
 }
